@@ -1,0 +1,6 @@
+[package]
+name = "Cut"
+version = "0.1.0"
+
+[dependencies]
+Lingua = { git = "https://github.com/idyll-org/Lingua", branch = "main" }

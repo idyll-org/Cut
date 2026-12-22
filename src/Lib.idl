@@ -1,0 +1,938 @@
+-- Cut: the upper IR every front end hands Idyll's back end (`docs/CUT.md`
+-- in Glade), as a Lingua language, with what a front end builds a program
+-- of it with and the text Glade and Silo read. Nothing here knows any front
+-- end: Idyll's compilers, the Rust one and boot/, each lower to it.
+--
+-- Cut is a sequent calculus: a producer makes a value, a consumer receives
+-- one, and a statement is one meeting the other. A program of it is a tree,
+-- not a graph of blocks, so what builds one is not a cursor to write at but
+-- a function of where a value goes: `shared`, `branch`, `applied`.
+
+use Lingua.Macros (lang)
+use Lingua.Lang (Meta, spanMeta, LangWriting)
+use Lingua.Lang.LangWriting.*
+use Lingua.Buf as B
+use Lingua.Buf (Buf)
+use Std.Collections.Vector as V
+use Std.Collections.Vector (Vector)
+use Std.String as S
+use Std.State as State
+use Std.State (State)
+use Std.Tuple (fst, snd)
+use Std.Bool (not)
+use Std.Char as C
+
+-- --- the language ------------------------------------------------------------
+
+lang! {
+  pub Cut
+  File + File { entry : String, answer : String, decls : Vector Decl }
+  DataCtor + DataCtor { name : String, fields : Vector String }
+  Decl + Data { symbol : String, params : Vector String, ctors : Vector DataCtor }
+  Decl + Roles { roles : Vector String, ctors : Vector String }
+  Decl + Native { ops : Vector String, runtime : Vector String }
+  Decl + Source { symbol : String, path : String }
+  Op + Op { name : String, params : Vector String, result : String, many : Bool }
+  Decl + Effect { symbol : String, ops : Vector Op }
+  Decl + Val { symbol : String, title : String, rep : String, body : Stmt }
+  Decl + Def {
+    symbol : String,
+    title : String,
+    reps : Vector String,
+    descs : Vector String,
+    effects : Vector String,
+    kinds : Vector String,
+    params : Vector Param,
+    conts : Vector Param,
+    rowKnown : Bool,
+    rowEffects : Vector String,
+    rowVars : Vector String,
+    body : Stmt
+  }
+  Param + Param { name : String, rep : String, shown : String, ty : String }
+  Prod + Var { name : String }
+  Prod + Sym { symbol : String }
+  Prod + Int { value : Int }
+  Prod + Float { value : Float }
+  Prod + Char { code : Int }
+  Prod + Str { text : String }
+  Prod + Bool { value : Bool }
+  Prod + Unit {}
+  Prod + Desc { rep : String }
+  Prod + Con { symbol : String, args : Vector Prod }
+  Prod + Tuple { items : Vector Prod }
+  Prod + Array { items : Vector Prod }
+  Prod + Record { labels : Vector String, values : Vector Prod }
+  Prod + Mu { k : String, body : Stmt }
+  Prod + Cocase { methods : Vector Method }
+  Method + Method {
+    name : String,
+    title : String,
+    params : Vector Param,
+    conts : Vector Param,
+    rowKnown : Bool,
+    rowEffects : Vector String,
+    rowVars : Vector String,
+    body : Stmt
+  }
+  Cons + KVar { name : String }
+  Cons + Halt {}
+  Cons + MuT { name : String, rep : String, shown : String, ty : String, body : Stmt }
+  Cons + Call { method : String, args : Vector Prod, conts : Vector Cons }
+  CaseArm + CaseArm { pattern : String, fields : Vector Param, body : Stmt }
+  Cons + Case { arms : Vector CaseArm }
+  Stmt + Cut { prod : Prod, cons : Cons }
+  Stmt + Invoke { symbol : String, args : Vector Prod, conts : Vector Cons }
+  Stmt + Prim { op : String, args : Vector Prod, conts : Vector Cons }
+  Stmt + Perform { op : String, args : Vector Prod, cont : Cons }
+  Clause + Clause { op : String, params : Vector Param, resume : String, k : String, body : Stmt }
+  Stmt + Handle {
+    clauses : Vector Clause,
+    ret : Param,
+    retK : String,
+    retBody : Stmt,
+    bodyK : String,
+    body : Stmt,
+    cont : Cons
+  }
+  Stmt + Error { message : String }
+  Stmt + At { source : String, start : Int, upto : Int, body : Stmt }
+}
+
+-- --- where Lingua's tables keep a list of strings -----------------------------
+--
+-- Lingua writes a field that is a list of strings as a list of slots of its
+-- string column, but today it leaves every slot 0 and the strings out of the
+-- column. Each node with such a field is written here by Lingua and then has
+-- that field written again: its strings put in the column and their places in
+-- its slots, as reading it (`cutOpParams`, `viewCutDecl`, ...) expects.
+
+-- Field `i` of node `e`, a list of strings, made `ss`.
+setStrings : Int -> Int -> Vector String -> () ! CutWriting
+setStrings e i ss =
+  case lingua_Cut_get () of
+    CutBuilder (LangWriting ks st en fs xs) strs floats -> let
+      at = B.at 0 xs (B.at 0 fs e + i)
+      done = stringsInto at ss 0 xs strs
+    in lingua_Cut_put (CutBuilder (LangWriting ks st en fs (fst done)) (snd done) floats)
+
+@terminating
+stringsInto : Int -> Vector String -> Int -> Buf Int -> Buf String -> (Buf Int, Buf String)
+stringsInto at ss j xs strs =
+  if j < V.len ss
+    then stringsInto at ss (j + 1) (B.put xs (at + 1 + j) (B.len strs)) (B.push strs (V.getOr "" ss j))
+    else (xs, strs)
+
+mkDataCtor : Meta -> String -> Vector String -> CutDataCtor ! CutWriting
+mkDataCtor m name fields =
+  let
+    c = newCutDataCtor m name fields
+    _ = setStrings c 1 fields
+  in c
+
+mkData : Meta -> String -> Vector String -> Vector CutDataCtor -> CutDecl ! CutWriting
+mkData m symbol params ctors =
+  let
+    d = newCutDeclData m symbol params ctors
+    _ = setStrings d 1 params
+  in d
+
+mkPairs : Meta -> Bool -> Vector String -> Vector String -> CutDecl ! CutWriting
+mkPairs m roles keys values =
+  let
+    d = if roles then newCutDeclRoles m keys values else newCutDeclNative m keys values
+    _ = setStrings d 0 keys
+    _ = setStrings d 1 values
+  in d
+
+mkOp : Meta -> String -> Vector String -> String -> Bool -> CutOp ! CutWriting
+mkOp m name params result many =
+  let
+    o = newCutOp m name params result many
+    _ = setStrings o 1 params
+  in o
+
+mkDef : Meta -> String -> String -> Vector String -> Vector String -> Vector String -> Vector String -> Vector CutParam -> Vector CutParam -> Bool -> Vector String -> Vector String -> CutStmt -> CutDecl ! CutWriting
+mkDef m symbol title reps descs effects kinds params conts rowKnown rowEffects rowVars body =
+  let
+    d = newCutDeclDef m symbol title reps descs effects kinds params conts rowKnown rowEffects rowVars body
+    _ = setStrings d 2 reps
+    _ = setStrings d 3 descs
+    _ = setStrings d 4 effects
+    _ = setStrings d 5 kinds
+    _ = setStrings d 9 rowEffects
+    _ = setStrings d 10 rowVars
+  in d
+
+mkMethod : Meta -> String -> String -> Vector CutParam -> Vector CutParam -> Bool -> Vector String -> Vector String -> CutStmt -> CutMethod ! CutWriting
+mkMethod m name title params conts rowKnown rowEffects rowVars body =
+  let
+    x = newCutMethod m name title params conts rowKnown rowEffects rowVars body
+    _ = setStrings x 5 rowEffects
+    _ = setStrings x 6 rowVars
+  in x
+
+-- Which production a consumer written so far is.
+consKindIn : CutCons -> CutConsKind ! CutWriting
+consKindIn k =
+  case lingua_Cut_get () of
+    CutBuilder (LangWriting ks _ _ _ _) _ _ -> lingua_Cut_ConsKind (B.at 0 ks k)
+
+-- --- building ----------------------------------------------------------------
+--
+-- What a front end makes a program with. A program is written in the effect
+-- `CutWriting`, from `written` (or Lingua's `writingCut`) to the program it
+-- answers, and `m` is where in the source what is written came from. The
+-- tables under these are the language's own, and nothing outside this module
+-- writes them directly.
+
+-- The program `body` writes, whose root -- a `file` -- is what it answers.
+@pub
+written : (body : (u : ()) -> CutFile ! {CutWriting | e}) -> CutProgram ! e
+written body = writtenCut body
+
+-- A program: the definition that runs, what becomes of its answer -- `none`
+-- or `str` -- and its declarations.
+@pub
+file : Meta -> String -> String -> Vector CutDecl -> CutFile ! CutWriting
+file m entry answer decls = newCutFile m entry answer decls
+
+-- `data symbol <params> { ctors }`, each constructor its name and its
+-- fields' representations.
+@pub
+dataDecl : Meta -> String -> Vector String -> Vector CutDataCtor -> CutDecl ! CutWriting
+dataDecl m symbol params ctors = mkData m symbol params ctors
+
+@pub
+ctorDecl : Meta -> String -> Vector String -> CutDataCtor ! CutWriting
+ctorDecl m name fields = mkDataCtor m name fields
+
+-- `effect symbol { ops }`, each operation made with `opDecl`: its name, the
+-- representations of what it takes, and that of what it is resumed with.
+@pub
+effectDecl : Meta -> String -> Vector CutOp -> CutDecl ! CutWriting
+effectDecl m symbol ops = newCutDeclEffect m symbol ops
+
+@pub
+opDecl : Meta -> String -> Vector String -> String -> CutOp ! CutWriting
+opDecl m name params result = mkOp m name params result False
+
+-- `@many name(params) -> result`: an operation a clause may resume more
+-- than once, which makes its effect a `ManyEffect`.
+@pub
+manyOpDecl : Meta -> String -> Vector String -> String -> CutOp ! CutWriting
+manyOpDecl m name params result = mkOp m name params result True
+
+-- `roles { role = symbol ... }`: which declared constructor plays each part
+-- the runtime builds or recognises -- `nil`, `cons`, `some`, `ok`, ... -- as
+-- (role, constructor) pairs.
+@pub
+rolesDecl : Meta -> Vector (String, String) -> CutDecl ! CutWriting
+rolesDecl m roles = mkPairs m True (V.map fst roles) (V.map snd roles)
+
+-- `native { op = Effect.op ... }`: the runtime operation that performs each
+-- operation the program leaves unhandled, as (operation, runtime operation)
+-- pairs.
+@pub
+nativeDecl : Meta -> Vector (String, String) -> CutDecl ! CutWriting
+nativeDecl m ops = mkPairs m False (V.map fst ops) (V.map snd ops)
+
+-- `val symbol : rep = s`: computed once, what `s` gives to `halt`.
+@pub
+valDecl : Meta -> String -> String -> CutStmt -> CutDecl ! CutWriting
+valDecl m symbol rep body = newCutDeclVal m symbol "" rep body
+
+-- `def symbol (params; conts) = s`.
+@pub
+defDecl : Meta -> String -> Vector CutParam -> Vector CutParam -> CutStmt -> CutDecl ! CutWriting
+defDecl m symbol params conts body =
+  mkDef m symbol "" V.empty V.empty V.empty V.empty params conts False V.empty V.empty body
+
+-- `def symbol <'a = da, ...; e: Effect, ...> (params; conts) = s`: a
+-- definition generic in how values are represented and in effects. `reps`
+-- are (variable, descriptor parameter) pairs, whose parameters are among
+-- `params` where the definition wants them; `effects` (variable, kind)
+-- pairs, the kind `Effect` or `ManyEffect`.
+@pub
+defWith : Meta -> String -> Vector (String, String) -> Vector (String, String) -> Vector CutParam -> Vector CutParam -> CutStmt -> CutDecl ! CutWriting
+defWith m symbol reps effects params conts body =
+  mkDef m symbol "" (V.map fst reps) (V.map snd reps) (V.map fst effects) (V.map snd effects) params conts False V.empty V.empty body
+
+-- `defWith`, and what the definition may perform: its row, `! {E, .. | e,
+-- ..}` -- the effects, by their declarations' symbols, and some of its own
+-- effect variables (`docs/CUT.md`, "Rows"). A definition made without one
+-- says nothing, and the back end assumes the worst of it.
+@pub
+defWithRow : Meta -> String -> Vector (String, String) -> Vector (String, String) -> Vector CutParam -> Vector CutParam -> Vector String -> Vector String -> CutStmt -> CutDecl ! CutWriting
+defWithRow m symbol reps effects params conts rowEffects rowVars body =
+  mkDef m symbol "" (V.map fst reps) (V.map snd reps) (V.map fst effects) (V.map snd effects) params conts True rowEffects rowVars body
+
+-- A method of an object, `name(params; conts) => s`; and one with a row,
+-- as `defWithRow`'s, of the definition it is written in.
+@pub
+method : Meta -> String -> Vector CutParam -> Vector CutParam -> CutStmt -> CutMethod ! CutWriting
+method m name params conts body = mkMethod m name "" params conts False V.empty V.empty body
+
+@pub
+methodWithRow : Meta -> String -> Vector CutParam -> Vector CutParam -> Vector String -> Vector String -> CutStmt -> CutMethod ! CutWriting
+methodWithRow m name params conts rowEffects rowVars body =
+  mkMethod m name "" params conts True rowEffects rowVars body
+
+-- An object of `methods`.
+@pub
+cocase : Meta -> Vector CutMethod -> CutProd ! CutWriting
+cocase m methods = newCutProdCocase m methods
+
+-- `def symbol <'a = da, ...> (da: desc, ..., params; conts) = s`: a
+-- definition generic in how values are represented, a descriptor to each of
+-- `reps` before what else it takes.
+@pub
+genericDecl : Meta -> String -> Vector String -> Vector CutParam -> Vector CutParam -> CutStmt -> CutDecl ! CutWriting
+genericDecl m symbol reps params conts body =
+  let
+    descs = V.map (\(r : String) -> "d${r}") reps
+    taken = V.map (\(d : String) -> newCutParam m d "desc" "" "") descs
+  in mkDef m symbol "" reps descs V.empty V.empty (V.append taken params) conts False V.empty V.empty body
+
+-- `desc(rep)`: a representation's descriptor, a value.
+@pub
+desc : Meta -> String -> CutProd ! CutWriting
+desc m rep = newCutProdDesc m rep
+
+@pub
+param : Meta -> String -> String -> CutParam ! CutWriting
+param m name rep = newCutParam m name rep "" ""
+
+-- Producers.
+@pub
+var : Meta -> String -> CutProd ! CutWriting
+var m name = newCutProdVar m name
+
+@pub
+sym : Meta -> String -> CutProd ! CutWriting
+sym m symbol = newCutProdSym m symbol
+
+@pub
+int : Meta -> Int -> CutProd ! CutWriting
+int m n = newCutProdInt m n
+
+@pub
+float : Meta -> Float -> CutProd ! CutWriting
+float m x = newCutProdFloat m x
+
+@pub
+char : Meta -> Int -> CutProd ! CutWriting
+char m code = newCutProdChar m code
+
+@pub
+str : Meta -> String -> CutProd ! CutWriting
+str m s = newCutProdStr m s
+
+@pub
+bool : Meta -> Bool -> CutProd ! CutWriting
+bool m b = newCutProdBool m b
+
+@pub
+unit : Meta -> CutProd ! CutWriting
+unit m = newCutProdUnit m
+
+@pub
+con : Meta -> String -> Vector CutProd -> CutProd ! CutWriting
+con m symbol args = newCutProdCon m symbol args
+
+@pub
+tuple : Meta -> Vector CutProd -> CutProd ! CutWriting
+tuple m items = newCutProdTuple m items
+
+@pub
+array : Meta -> Vector CutProd -> CutProd ! CutWriting
+array m items = newCutProdArray m items
+
+-- `record { l = p, ... }`: each label, and its value in the same place.
+@pub
+recorded : Meta -> Vector String -> Vector CutProd -> CutProd ! CutWriting
+recorded m labels values =
+  let
+    r = newCutProdRecord m labels values
+    _ = setStrings r 0 labels
+  in r
+
+-- A function: codata with one method, `apply`, of one argument named `x`,
+-- answering to the continuation named `k`.
+@pub
+function : Meta -> String -> String -> String -> CutStmt -> CutProd ! CutWriting
+function m x rep k body =
+  let
+    taken = V.singleton (param m x rep)
+    to = V.singleton (param m k "ptr")
+  in newCutProdCocase m (V.singleton (method m "apply" taken to body))
+
+-- `function`, with a row for its `apply`: see `defWithRow`.
+@pub
+functionWithRow : Meta -> String -> String -> String -> Vector String -> Vector String -> CutStmt -> CutProd ! CutWriting
+functionWithRow m x rep k rowEffects rowVars body =
+  let
+    taken = V.singleton (param m x rep)
+    to = V.singleton (param m k "ptr")
+  in newCutProdCocase m (V.singleton (methodWithRow m "apply" taken to rowEffects rowVars body))
+
+-- Consumers.
+@pub
+cont : Meta -> String -> CutCons ! CutWriting
+cont m name = newCutConsKVar m name
+
+@pub
+halt : Meta -> CutCons ! CutWriting
+halt m = newCutConsHalt m
+
+-- `case { arms }`, each made with `arm`: a constructor's symbol, `#tuple`,
+-- or `_`, the fields it binds, and what to do.
+@pub
+caseOf : Meta -> Vector CutCaseArm -> CutCons ! CutWriting
+caseOf m arms = newCutConsCase m arms
+
+@pub
+arm : Meta -> String -> Vector CutParam -> CutStmt -> CutCaseArm ! CutWriting
+arm m pattern fields body = newCutCaseArm m pattern fields body
+
+-- Statements.
+@pub
+give : Meta -> CutProd -> CutCons -> CutStmt ! CutWriting
+give m prod cons = newCutStmtCut m prod cons
+
+@pub
+invoke : Meta -> String -> Vector CutProd -> Vector CutCons -> CutStmt ! CutWriting
+invoke m symbol args conts = newCutStmtInvoke m symbol args conts
+
+@pub
+prim : Meta -> String -> Vector CutProd -> Vector CutCons -> CutStmt ! CutWriting
+prim m op args conts = newCutStmtPrim m op args conts
+
+@pub
+fail : Meta -> String -> CutStmt ! CutWriting
+fail m message = newCutStmtError m message
+
+-- The field `label` of the record `r`, to `k`; and `r` with that field set,
+-- or added, to `value`. A label is a name the back end is given, written as
+-- text.
+@pub
+selected : Meta -> CutProd -> String -> CutCons -> CutStmt ! CutWriting
+selected m r label k =
+  let
+    l = newCutProdStr m label
+  in newCutStmtPrim m "select" (V.fromList #[r, l]) (V.singleton k)
+
+@pub
+extended : Meta -> CutProd -> String -> CutProd -> CutCons -> CutStmt ! CutWriting
+extended m r label value k =
+  let
+    l = newCutProdStr m label
+  in newCutStmtPrim m "extend" (V.fromList #[r, l, value]) (V.singleton k)
+
+-- `perform op(args; k)`: `k` receives what the operation is resumed with.
+@pub
+performed : Meta -> String -> Vector CutProd -> CutCons -> CutStmt ! CutWriting
+performed m op args k = newCutStmtPerform m op args k
+
+-- A handler's clause for `op`: what it takes, the name of the resumption --
+-- a function -- and the name of where the handler's own value goes.
+@pub
+clause : Meta -> String -> Vector CutParam -> String -> String -> CutStmt -> CutClause ! CutWriting
+clause m op params resume k body = newCutClause m op params resume k body
+
+-- `body` handled, the value of the whole to `k`: `body` is built with the
+-- name of its own continuation, `bodyK`, which gives what it answers to the
+-- `return` clause -- `returned`, with its value as `ret` and the handler's
+-- continuation as `retK`.
+@pub
+handled : Meta -> Vector CutClause -> CutParam -> String -> CutStmt -> String -> CutStmt -> CutCons -> CutStmt ! CutWriting
+handled m clauses ret retK returned bodyK body k = newCutStmtHandle m clauses ret retK returned bodyK body k
+
+@pub
+nowhere : Meta
+nowhere = spanMeta 0 0
+
+-- What a lowering has no words for yet: a statement that says so when it
+-- runs, so that a program with one in it still reads.
+@pub
+unsupported : Meta -> String -> CutStmt ! CutWriting
+unsupported m what = newCutStmtError m "unsupported: ${what}"
+
+-- What `build` makes with somewhere to send a value more than once: `k`
+-- itself, if that is a name already, and otherwise a name for it -- `μ j. s`
+-- given to `k` -- so that a consumer written once is not written again in
+-- every branch.
+@pub
+shared : CutCons -> Meta -> String -> (build : (c : CutCons) -> CutStmt ! {CutWriting | e}) -> CutStmt ! {CutWriting | e}
+shared k m name build =
+  let
+    kind = consKindIn k
+  in if kind == CutConsKind.KVar or kind == CutConsKind.Halt
+    then build k
+    else let
+      j = newCutConsKVar m name
+      s = build j
+      mu = newCutProdMu m name s
+    in newCutStmtCut m mu k
+
+-- `no` or `yes`, by the truth `cond` is: a test's branches each receive
+-- `unit`, which `name` is bound to, false first.
+@pub
+branch : Meta -> String -> CutProd -> CutStmt -> CutStmt -> CutStmt ! CutWriting
+branch m name cond no yes =
+  let
+    onNo = newCutConsMuT m name "unit" "" "" no
+    onYes = newCutConsMuT m name "unit" "" "" yes
+  in newCutStmtPrim m "if" (V.singleton cond) (V.fromList #[onNo, onYes])
+
+-- The function `f` given `arg`, its answer to `k`: a function is codata
+-- with one method, `apply`.
+@pub
+applied : Meta -> CutProd -> CutProd -> CutCons -> CutStmt ! CutWriting
+applied m f arg k =
+  let
+    call = newCutConsCall m "apply" (V.singleton arg) (V.singleton k)
+  in newCutStmtCut m f call
+
+-- A value named `name`, of representation `rep`, for `rest`.
+@pub
+binding : Meta -> String -> String -> CutStmt -> CutCons ! CutWriting
+binding m name rep rest = newCutConsMuT m name rep "" "" rest
+
+-- `unit` given to the continuation `name`: how one arm of a match says it
+-- did not, to whatever tries the next.
+@pub
+gaveUp : Meta -> String -> CutStmt ! CutWriting
+gaveUp m name =
+  let
+    u = newCutProdUnit m
+    k = newCutConsKVar m name
+  in newCutStmtCut m u k
+
+-- `first`, and `next` if it gives up: `first` is built with the name of the
+-- continuation that giving up goes to.
+@pub
+orElse : Meta -> String -> (first : (name : String) -> CutStmt ! {CutWriting | e}) -> CutStmt -> CutStmt ! {CutWriting | e}
+orElse m name first next =
+  let
+    tried = newCutProdMu m name (first name)
+    after = newCutConsMuT m "u_${name}" "unit" "" "" next
+  in newCutStmtCut m tried after
+
+-- --- what a debugger is told --------------------------------------------------
+--
+-- A program built to be debugged says where each of its statements was
+-- written and what the source calls what it binds (`docs/CUT.md` in Glade,
+-- "Positions and names"). None of it does anything: the runtimes take it
+-- off before they build or run a program, and a debugger reads it.
+
+-- `source symbol = "path"`: a file positions are in, by the symbol they name
+-- it by -- one of the front end's package, so that programs put together text
+-- by text name their files apart.
+@pub
+sourceDecl : Meta -> String -> String -> CutDecl ! CutWriting
+sourceDecl m symbol path = newCutDeclSource m symbol path
+
+-- `@source:start-upto s`: `body`, written at bytes `start` to `upto` of the
+-- file `source` names. A debugger stops before it.
+@pub
+at : Meta -> String -> Int -> Int -> CutStmt -> CutStmt ! CutWriting
+at m source start upto body = newCutStmtAt m source start upto body
+
+-- A parameter, and a value bound for `rest`, that the source calls `shown`,
+-- of type `ty` as the front end writes types: `name: rep @"shown" "ty"`. A
+-- debugger shows the value by them.
+@pub
+shownParam : Meta -> String -> String -> String -> String -> CutParam ! CutWriting
+shownParam m name rep shown ty = newCutParam m name rep shown ty
+
+@pub
+shownBinding : Meta -> String -> String -> String -> String -> CutStmt -> CutCons ! CutWriting
+shownBinding m name rep shown ty rest = newCutConsMuT m name rep shown ty rest
+
+-- A method that is the function the source calls `title`, as
+-- `method` makes one: `apply @"mainLocal1"(params; conts) => s`, what a
+-- debugger's stack shows a frame of its body as.
+@pub
+titledMethod : Meta -> String -> String -> Vector CutParam -> Vector CutParam -> CutStmt -> CutMethod ! CutWriting
+titledMethod m name title params conts body =
+  mkMethod m name title params conts False V.empty V.empty body
+
+-- `d`, a `val` or a `def`, said to be what the source calls `title`:
+-- `def symbol @"title" ...`, what a debugger's stack shows it as. Anything
+-- else is as it was. The new node is `d`'s fields, its title (field 1 of
+-- both) changed.
+@pub
+titled : String -> CutDecl -> CutDecl ! CutWriting
+titled title d =
+  case lingua_Cut_get () of
+    CutBuilder (LangWriting ks st en fs xs) strs floats -> case lingua_Cut_DeclKind (B.at 0 ks d) of
+      CutDeclKind.Val -> retitled d 4 title
+      CutDeclKind.Def -> retitled d 14 title
+      _ -> d
+
+-- `d` again, its `n` fields as they were but its title.
+retitled : CutDecl -> Int -> String -> CutDecl ! CutWriting
+retitled d n title =
+  case lingua_Cut_get () of
+    CutBuilder (LangWriting ks st en fs xs) strs floats -> let
+      from = B.at 0 fs d
+      first = B.len xs
+      copied = slotsCopied from n 0 (B.len strs) xs xs
+      row = B.len ks
+      _ = lingua_Cut_put (CutBuilder (LangWriting (B.push ks (B.at 0 ks d)) (B.push st (B.at 0 st d)) (B.push en (B.at 0 en d)) (B.push fs first) copied) (B.push strs title) floats)
+    in row
+
+-- Slots `from` to `from + n` of `old` pushed onto `xs`, slot 1 made `title`.
+@terminating
+slotsCopied : Int -> Int -> Int -> Int -> Buf Int -> Buf Int -> Buf Int
+slotsCopied from n i title old xs =
+  if i < n
+    then slotsCopied from n (i + 1) title old (B.push xs (if i == 1 then title else B.at 0 old (from + i)))
+    else xs
+
+-- --- the text ----------------------------------------------------------------
+--
+-- The text is written a piece at a time and joined once: a statement holds
+-- the statements after it, as deep as the program is long, so text made of
+-- its parts' text would copy each part once for every level above it.
+
+-- A program as Glade's and Silo's Cut parser reads it.
+@pub
+text : CutProgram -> String
+text p = header p ++ body p
+
+-- What a program's text opens with: its version, its entry, and what
+-- becomes of its answer.
+@pub
+header : CutProgram -> String
+header p =
+  let
+    a = cutArena p
+    root = cutRoot p
+  in "cut 0\nentry ${cutFileEntry a root}\nanswer ${cutFileAnswer a root}\n\n"
+
+-- Its declarations.
+@pub
+body : CutProgram -> String
+body p =
+  let
+    a = cutArena p
+  in writtenOut (\(u : ()) -> between "\n" (\(d : CutDecl) -> decl a d) (cutFileDecls a (cutRoot p)))
+
+-- Some of its declarations as text: each followed by a blank line.
+@pub
+textOf : CutProgram -> Vector CutDecl -> String
+textOf p decls =
+  let
+    a = cutArena p
+  in writtenOut (\(u : ()) -> V.forEach (\(d : CutDecl) -> declLine a d) decls)
+
+declLine : CutArena -> CutDecl -> () ! State (Buf String)
+declLine a d =
+  let
+    _ = decl a d
+  in emit "\n"
+
+-- What `body` puts, joined.
+writtenOut : (body : (u : ()) -> () ! State (Buf String)) -> String
+writtenOut body =
+  case State.runState B.buffer body of
+    (_, out) -> joined (B.freeze out) 0 (arrayLen (B.freeze out))
+
+-- The pieces from `lo` to `hi`, joined a half at a time.
+@terminating
+joined : Array String -> Int -> Int -> String
+joined xs lo hi =
+  if hi - lo < 1
+    then ""
+    else if hi - lo == 1
+      then arrayGetOr "" xs lo
+      else let
+        mid = lo + (hi - lo) / 2
+      in joined xs lo mid ++ joined xs mid hi
+
+joinAll : Vector String -> String
+joinAll xs = joined (V.toArray xs) 0 (V.len xs)
+
+joinWith : String -> Vector String -> String
+joinWith sep xs = S.join sep (V.toList xs)
+
+emit : String -> () ! State (Buf String)
+emit s = State.modify (\(b : Buf String) -> B.push b s)
+
+
+-- Each of `xs` written by `each`, `sep` between them.
+between : {a : Type} -> String -> (each : (x : a) -> () ! State (Buf String)) -> Vector a -> () ! State (Buf String)
+between sep each xs =
+  let
+    _ = V.foldl (\(first : Bool) (x : a) -> betweenStep sep each first x) True xs
+  in ()
+
+betweenStep : {a : Type} -> String -> (each : (x : a) -> () ! State (Buf String)) -> Bool -> a -> Bool ! State (Buf String)
+betweenStep sep each first x =
+  let
+    _ = if first then () else emit sep
+    _ = each x
+  in False
+
+decl : CutArena -> CutDecl -> () ! State (Buf String)
+decl a d =
+  case viewCutDecl a d of
+    cutDeclSource!{symbol, path} -> emit "source ${symbol} = ${quoted path}\n"
+    cutDeclVal!{symbol, title, rep, value} -> let
+      _ = emit "val ${symbol}${titleText title} : ${rep} =\n  "
+      _ = stmt a 1 value
+    in emit "\n"
+    cutDeclData!{symbol, params, ctors} -> let
+      taking = if V.isEmpty params then "" else " <${joinWith ", " params}>"
+      written = V.map (\(c : CutDataCtor) -> ctorText a c) ctors
+    in emit "data ${symbol}${taking} { ${joinWith "; " written} }\n"
+    cutDeclEffect!{symbol, ops} -> emit "effect ${symbol} { ${joinWith "; " (V.map (\(o : CutOp) -> opText a o) ops)} }\n"
+    cutDeclRoles!{roles, ctors} -> table "roles" roles ctors
+    cutDeclNative!{ops, runtime} -> table "native" ops runtime
+    cutDeclDef!{symbol, title, reps, descs, effects, kinds, ps, ks, rowKnown, rowEffects, rowVars, value} -> let
+      repsText = V.zipWith (\(r : String) (x : String) -> "'${r} = ${x}") reps descs
+      effectsText = V.zipWith (\(e : String) (k : String) -> "${e}: ${k}") effects kinds
+      generic = if V.isEmpty repsText and V.isEmpty effectsText
+        then ""
+        else if V.isEmpty effectsText
+          then "<${joinWith ", " repsText}> "
+          else if V.isEmpty repsText
+            then "<${joinWith ", " effectsText}> "
+            else "<${joinWith ", " repsText}; ${joinWith ", " effectsText}> "
+      said = row rowKnown rowEffects rowVars
+      _ = emit "def ${symbol}${titleText title} ${generic}${params a ps ks}${said} =\n  "
+      _ = stmt a 1 value
+    in emit "\n"
+
+ctorText : CutArena -> CutDataCtor -> String
+ctorText a c =
+  let
+    fs = cutDataCtorFields a c
+  in if V.isEmpty fs then cutDataCtorName a c else "${cutDataCtorName a c}(${joinWith ", " fs})"
+
+opText : CutArena -> CutOp -> String
+opText a o =
+  let
+    many = if cutOpMany a o then "@many " else ""
+  in "${many}${cutOpName a o}(${joinWith ", " (cutOpParams a o)}) -> ${cutOpResult a o}"
+
+-- `roles { ... }` or `native { ... }`: a binding to a line.
+table : String -> Vector String -> Vector String -> () ! State (Buf String)
+table word keys values =
+  let
+    _ = emit "${word} {\n"
+    _ = V.forEach (\(kv : String) -> emit kv) (V.zipWith (\(k : String) (v : String) -> "  ${k} = ${v}\n") keys values)
+  in emit "}\n"
+
+paramText : CutArena -> CutParam -> String
+paramText a p = "${cutParamName a p}: ${cutParamRep a p}${shownText (cutParamShown a p) (cutParamTy a p)}"
+
+-- ` @"shown" "ty"`, what the source calls a binder, where it was said.
+shownText : String -> String -> String
+shownText shown ty =
+  if S.isEmpty shown
+    then ""
+    else if S.isEmpty ty then " @${quoted shown}" else " @${quoted shown} ${quoted ty}"
+
+-- ` @"title"`, what the source calls a declaration, where it was said.
+titleText : String -> String
+titleText title = if S.isEmpty title then "" else " @${quoted title}"
+
+params : CutArena -> Vector CutParam -> Vector CutParam -> String
+params a ps ks =
+  "(${joinWith ", " (V.map (\(p : CutParam) -> paramText a p) ps)}; ${joinWith ", " (V.map (\(p : CutParam) -> paramText a p) ks)})"
+
+-- ` ! {E, .. | e, ..}`, where a row was given: as Cut's printer writes
+-- one, `{| e}` when it names no effects.
+row : Bool -> Vector String -> Vector String -> String
+row known effects vars =
+  if not known
+    then ""
+    else if V.isEmpty vars
+      then " ! {${joinWith ", " effects}}"
+      else if V.isEmpty effects
+        then " ! {| ${joinWith ", " vars}}"
+        else " ! {${joinWith ", " effects} | ${joinWith ", " vars}}"
+
+-- A new line, set in as far as `depth` says -- to a point: the text is for
+-- a reader that does not count its spaces, and a program nests far deeper
+-- than a line is wide.
+line : Int -> String
+line depth = "\n" ++ S.repeat "  " (if depth < 12 then depth else 12)
+
+named : String -> String
+named n = "${n}: ptr"
+
+@terminating
+call : CutArena -> Int -> Vector CutProd -> Vector CutCons -> () ! State (Buf String)
+call a depth args ks =
+  let
+    _ = emit "("
+    _ = between ", " (\(x : CutProd) -> prod a depth x) args
+    _ = emit "; "
+    _ = between ", " (\(k : CutCons) -> cons a depth k) ks
+  in emit ")"
+
+@terminating
+stmt : CutArena -> Int -> CutStmt -> () ! State (Buf String)
+stmt a depth s =
+  case viewCutStmt a s of
+    cutStmtCut!{p, k} -> let
+      _ = emit "<"
+      _ = prod a depth p
+      _ = emit " | "
+      _ = cons a depth k
+    in emit ">"
+    cutStmtInvoke!{symbol, args, ks} -> let
+      _ = emit symbol
+    in call a depth args ks
+    cutStmtPrim!{op, args, ks} -> let
+      _ = emit "prim ${op}"
+    in call a depth args ks
+    cutStmtPerform!{op, args, k} -> let
+      _ = emit "perform ${op}"
+    in call a depth args (V.singleton k)
+    cutStmtHandle!{clauses, ret, retK, retBody, bodyK, inner, k} -> let
+      _ = emit "handle {"
+      _ = V.forEach (\(c : CutClause) -> clauseOut a depth c) clauses
+      _ = emit "${line (depth + 1)}return(${paramText a ret}; ${named retK}) =>${line (depth + 2)}"
+      _ = stmt a (depth + 2) retBody
+      _ = emit "${line depth}} in μ ${bodyK}.${line (depth + 1)}"
+      _ = stmt a (depth + 1) inner
+      _ = emit "${line depth}; "
+    in cons a depth k
+    cutStmtError!{message} -> emit "error ${quoted message}"
+    cutStmtAt!{source, start, upto, inner} -> let
+      _ = emit "@${source}:${start}-${upto} "
+    in stmt a depth inner
+
+@terminating
+clauseOut : CutArena -> Int -> CutClause -> () ! State (Buf String)
+clauseOut a depth c =
+  let
+    taken = joinWith ", " (V.map (\(p : CutParam) -> paramText a p) (cutClauseParams a c))
+    _ = emit "${line (depth + 1)}${cutClauseOp a c}(${taken}; ${named (cutClauseResume a c)}, ${named (cutClauseK a c)}) =>${line (depth + 2)}"
+    _ = stmt a (depth + 2) (cutClauseBody a c)
+  in emit ";"
+
+@terminating
+prod : CutArena -> Int -> CutProd -> () ! State (Buf String)
+prod a depth p =
+  case viewCutProd a p of
+    cutProdVar!{name} -> emit name
+    cutProdSym!{symbol} -> emit symbol
+    cutProdInt!{value} -> emit "${value}"
+    cutProdFloat!{value} -> emit "${value}"
+    cutProdChar!{code} -> emit "'\\u{${hex code}}'"
+    cutProdStr!{s} -> emit (quoted s)
+    cutProdBool!{value} -> emit (if value then "true" else "false")
+    cutProdUnit!{} -> emit "unit"
+    cutProdDesc!{rep} -> emit "desc(${rep})"
+    cutProdCon!{symbol, args} -> if V.isEmpty args
+      then emit symbol
+      else let
+        _ = emit "${symbol}("
+        _ = between ", " (\(x : CutProd) -> prod a depth x) args
+      in emit ")"
+    cutProdTuple!{items} -> let
+      _ = emit "#tuple("
+      _ = between ", " (\(x : CutProd) -> prod a depth x) items
+    in emit ")"
+    cutProdArray!{items} -> let
+      _ = emit "["
+      _ = between ", " (\(x : CutProd) -> prod a depth x) items
+    in emit "]"
+    cutProdRecord!{labels, values} -> let
+      _ = emit "record { "
+      _ = between ", " (\(i : Int) -> fieldOut a depth (V.getOr "" labels i) (V.getOr 0 values i)) (V.range 0 (V.len labels))
+    in emit " }"
+    cutProdMu!{k, inner} -> let
+      _ = emit "μ ${k}.${line (depth + 1)}"
+    in stmt a (depth + 1) inner
+    cutProdCocase!{methods} -> let
+      _ = emit "cocase {"
+      _ = between ";" (\(x : CutMethod) -> methodOut a depth x) methods
+    in emit "${line depth}}"
+
+@terminating
+fieldOut : CutArena -> Int -> String -> CutProd -> () ! State (Buf String)
+fieldOut a depth label value =
+  let
+    _ = emit "${label} = "
+  in prod a depth value
+
+@terminating
+methodOut : CutArena -> Int -> CutMethod -> () ! State (Buf String)
+methodOut a depth x =
+  let
+    said = row (cutMethodRowKnown a x) (cutMethodRowEffects a x) (cutMethodRowVars a x)
+    _ = emit "${line (depth + 1)}${cutMethodName a x}${titleText (cutMethodTitle a x)}${params a (cutMethodParams a x) (cutMethodConts a x)}${said} =>${line (depth + 2)}"
+  in stmt a (depth + 2) (cutMethodBody a x)
+
+@terminating
+cons : CutArena -> Int -> CutCons -> () ! State (Buf String)
+cons a depth c =
+  case viewCutCons a c of
+    cutConsKVar!{name} -> emit name
+    cutConsHalt!{} -> emit "halt"
+    cutConsMuT!{name, rep, shown, ty, inner} -> let
+      _ = emit "μ̃ ${name}: ${rep}${shownText shown ty}.${line (depth + 1)}"
+    in stmt a (depth + 1) inner
+    cutConsCase!{arms} -> let
+      _ = emit "case {"
+      _ = between ";" (\(x : CutCaseArm) -> armOut a depth x) arms
+    in emit "${line depth}}"
+    cutConsCall!{name, args, ks} -> let
+      _ = emit name
+    in call a depth args ks
+
+@terminating
+armOut : CutArena -> Int -> CutCaseArm -> () ! State (Buf String)
+armOut a depth x =
+  let
+    pattern = cutCaseArmPattern a x
+    fields = cutCaseArmFields a x
+    taken = if V.isEmpty fields and pattern != "#tuple"
+      then ""
+      else "(${joinWith ", " (V.map (\(p : CutParam) -> paramText a p) fields)})"
+    _ = emit "${line (depth + 1)}${pattern}${taken} =>${line (depth + 2)}"
+  in stmt a (depth + 2) (cutCaseArmBody a x)
+
+-- A string as Cut writes one.
+quoted : String -> String
+quoted s = "\"" ++ joinAll (V.map quoteChar (V.fromList (S.chars s))) ++ "\""
+
+quoteChar : Char -> String
+quoteChar c =
+  if c == '"'
+    then "\\\""
+    else if c == '\\'
+      then "\\\\"
+      else if c == '\n'
+        then "\\n"
+        else if c == '\t' then "\\t" else if c == '\r' then "\\r" else C.toString c
+
+@terminating
+hex : Int -> String
+hex n = if n < 16 then stringSlice "0123456789abcdef" n (n + 1) else hex (n / 16) ++ hex (n % 16)
+
+-- Definitions that make an `i64` its digits, in `package`: what `answer str`
+-- needs of a whole number, since a runtime turns nothing into text but text.
+-- Text, to follow a program's, until there is a way to say them as nodes.
+@pub
+showInt : String -> String
+showInt package =
+  joinWith "\n" (V.fromList #[
+    "",
+    "def ${package}\"#showInt\" (n: i64; k: ptr) =",
+    "  prim lt(n, 0; μ̃ u: unit. ${package}\"#showNat\"(n; k), μ̃ u: unit. prim sub(0, n; μ̃ m: i64. ${package}\"#showNat\"(m; μ̃ s: str. prim concatStrings([\"-\", s]; k))))",
+    "",
+    "def ${package}\"#showNat\" (n: i64; k: ptr) =",
+    "  prim lt(n, 10; μ̃ u: unit. prim div(n, 10; μ̃ q: i64. ${package}\"#showNat\"(q; μ̃ hi: str. prim mod(n, 10; μ̃ r: i64. ${package}\"#digit\"(r; μ̃ d: str. prim concatStrings([hi, d]; k))))), μ̃ u: unit. ${package}\"#digit\"(n; k))",
+    "",
+    "def ${package}\"#digit\" (d: i64; k: ptr) =",
+    "  prim add(d, 1; μ̃ e: i64. prim stringSlice(\"0123456789\", d, e; k))",
+    ""
+  ])
