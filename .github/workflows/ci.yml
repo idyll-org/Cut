@@ -33,10 +33,10 @@ jobs:
       - name: Versions
         run: idyll --version
 
-      # `idyll fmt` does not read macros yet (`lang!`, `macro`, a pattern
-      # macro's call), so only the module without them is checked.
+      # Every module: `idyll fmt` keeps a macro's call (`lang!`, `macro`, a
+      # pattern macro's) as it was written, so it reads them all now.
       - name: Format
-        run: idyll fmt --check src/Tests.idl
+        run: idyll fmt --check .
 
       - name: Test (Glade)
         run: idyll test
