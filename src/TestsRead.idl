@@ -13,9 +13,21 @@ readBack : () -> CutFile ! CutWriting
 readBack u =
   let
     m = nowhere
-    list = dataDecl m "test:Main/Pair" (V.fromList #["'a", "'b"]) (V.singleton (ctorDecl m "Pair" (V.fromList #["'a", "'b"])))
-    ops = effectDecl m "test:Main/Out" (V.singleton (opDecl m "say" (V.fromList #["i64", "str"]) "unit"))
-    f = titled "f" (defWithRow m "test:Main/f" (V.singleton ("a", "da")) (V.singleton ("e", "Effect")) V.empty V.empty (V.fromList #["test:Main/Out", "test:Main/In"]) (V.singleton "e") (gaveUp m "k"))
+    list =
+      dataDecl m "test:Main/Pair" (V.fromList #[
+        "'a",
+        "'b"
+      ]) (V.singleton (ctorDecl m "Pair" (V.fromList #["'a", "'b"])))
+    ops =
+      effectDecl m "test:Main/Out" (V.singleton (opDecl m "say" (V.fromList #[
+        "i64",
+        "str"
+      ]) "unit"))
+    f =
+      titled "f" (defWithRow m "test:Main/f" (V.singleton ("a", "da")) (V.singleton ("e", "Effect")) V.empty V.empty (V.fromList #[
+        "test:Main/Out",
+        "test:Main/In"
+      ]) (V.singleton "e") (gaveUp m "k"))
   in file m "test:Main/f" "none" (V.fromList #[list, ops, f])
 
 @test
@@ -25,14 +37,24 @@ whatIsWrittenIsReadBack u =
     p = written readBack
     a = cutArena p
     decls = cutFileDecls a (cutRoot p)
-    params = case viewCutDecl a (V.getOr 0 decls 0) of
-      cutDeclData!{_, ps, cs} -> (ps, cutDataCtorFields a (V.getOr 0 cs 0))
-      _ -> (V.empty, V.empty)
-    _ = assertEq params (V.fromList #["'a", "'b"], V.fromList #["'a", "'b"]) "a data declaration's parameters and fields"
-    taken = case viewCutDecl a (V.getOr 0 decls 1) of
-      cutDeclEffect!{_, os} -> cutOpParams a (V.getOr 0 os 0)
-      _ -> V.empty
+    params =
+      case viewCutDecl a (V.getOr 0 decls 0) of
+        cutDeclData!{_, ps, cs} -> (ps, cutDataCtorFields a (V.getOr 0 cs 0))
+        _ -> (V.empty, V.empty)
+    _ =
+      assertEq params (V.fromList #["'a", "'b"], V.fromList #[
+        "'a",
+        "'b"
+      ]) "a data declaration's parameters and fields"
+    taken =
+      case viewCutDecl a (V.getOr 0 decls 1) of
+        cutDeclEffect!{_, os} -> cutOpParams a (V.getOr 0 os 0)
+        _ -> V.empty
     _ = assertEq taken (V.fromList #["i64", "str"]) "an operation's parameters"
   in case viewCutDecl a (V.getOr 0 decls 2) of
-    cutDeclDef!{symbol, title, reps, descs, effects, kinds, _, _, known, rowEffects, rowVars, _} -> assertEq (symbol, title, (reps, descs, effects, kinds), (known, rowEffects, rowVars)) ("test:Main/f", "f", (V.singleton "a", V.singleton "da", V.singleton "e", V.singleton "Effect"), (True, V.fromList #["test:Main/Out", "test:Main/In"], V.singleton "e")) "a titled definition"
+    cutDeclDef!{symbol, title, reps, descs, effects, kinds, _, _, known, rowEffects, rowVars, _} ->
+      assertEq (symbol, title, (reps, descs, effects, kinds), (known, rowEffects, rowVars)) ("test:Main/f", "f", (V.singleton "a", V.singleton "da", V.singleton "e", V.singleton "Effect"), (True, V.fromList #[
+        "test:Main/Out",
+        "test:Main/In"
+      ], V.singleton "e")) "a titled definition"
     _ -> assertEq "a def" "" "the third declaration"
