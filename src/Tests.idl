@@ -107,7 +107,7 @@ rows u =
     other =
       method m "other" V.empty (V.singleton (param m "j" "ptr")) (give m (int m 2) (cont m "j"))
     pure =
-      defWithRow m "test:Main/pure" V.empty V.empty V.empty k V.empty V.empty (give m (cocase m (V.fromList #[
+      defWithRow m "test:Main/pure" V.empty V.empty V.empty k V.empty V.empty (give m (cocaseOf m (V.fromList #[
         apply,
         other
       ])) (cont m "k"))
@@ -151,7 +151,7 @@ titledLocal u =
   let
     m = nowhere
     f =
-      cocase m (V.singleton (titledMethod m "apply" "mainLocal1" (V.singleton (param m "x" "i64")) (V.singleton (param m "j" "ptr")) (give m (var m "x") (cont m "j"))))
+      cocaseOf m (V.singleton (titledMethod m "apply" "mainLocal1" (V.singleton (param m "x" "i64")) (V.singleton (param m "j" "ptr")) (give m (var m "x") (cont m "j"))))
     main =
       defDecl m "test:Main/main" V.empty (V.singleton (param m "k" "ptr")) (give m f (cont m "k"))
   in file m "test:Main/main" "none" (V.singleton main)
