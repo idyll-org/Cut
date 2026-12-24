@@ -332,8 +332,8 @@ methodWithRow m name params conts rowEffects rowVars body =
 
 -- An object of `methods`.
 @pub
-cocase : Meta -> Vector CutMethod -> CutProd ! CutWriting
-cocase m methods = newCutProdCocase m methods
+cocaseOf : Meta -> Vector CutMethod -> CutProd ! CutWriting
+cocaseOf m methods = newCutProdCocase m methods
 
 -- `def symbol <'a = da, ...> (da: desc, ..., params; conts) = s`: a
 -- definition generic in how values are represented, a descriptor to each of
