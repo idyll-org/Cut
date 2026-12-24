@@ -13,9 +13,8 @@ lines xs = S.join "\n" xs
 -- continuation a string, which is the program's answer.
 hello : () -> CutFile ! CutWriting
 hello u =
-  let
-    body = give nowhere (str nowhere "hi") (cont nowhere "k")
-    main = defDecl nowhere "test:Main/main" V.empty (V.singleton (param nowhere "k" "ptr")) body
+  let body = give nowhere (str nowhere "hi") (cont nowhere "k")
+      main = defDecl nowhere "test:Main/main" V.empty (V.singleton (param nowhere "k" "ptr")) body
   in file nowhere "test:Main/main" "str" (V.singleton main)
 
 @test
@@ -27,31 +26,30 @@ aProgramIsWrittenAsCutReadsIt u =
 -- writes, in the order Cut's parser takes declarations.
 everyDeclaration : () -> CutFile ! CutWriting
 everyDeclaration u =
-  let
-    m = nowhere
-    list =
-      dataDecl m "test:Main/List" (V.singleton "'a") (V.fromList #[
-        ctorDecl m "Nil" V.empty,
-        ctorDecl m "Cons" (V.fromList #["'a", "ptr"])
-      ])
-    roles =
-      rolesDecl m (V.fromList #[("nil", "test:Main/List.Nil"), ("cons", "test:Main/List.Cons")])
-    native = nativeDecl m (V.singleton ("test:Main/Out.say", "Console.writeOutput"))
-    choose =
-      effectDecl m "test:Main/Choose" (V.fromList #[
-        manyOpDecl m "choose" (V.singleton "unit") "bool",
-        opDecl m "flip" (V.singleton "i64") "unit"
-      ])
-    ident =
-      defWith m "test:Main/id" (V.singleton ("a_5", "d_a_4")) (V.fromList #[
-        ("e_3", "Effect"),
-        ("f_9", "ManyEffect")
-      ]) (V.fromList #[
-        param m "d_a_4" "desc",
-        param m "x" "'a_5"
-      ]) (V.singleton (param m "k" "ptr")) (give m (var m "x") (cont m "k"))
-    pure =
-      defWith m "test:Main/all" V.empty (V.singleton ("e", "ManyEffect")) V.empty (V.singleton (param m "k" "ptr")) (give m (unit m) (cont m "k"))
+  let m = nowhere
+      list =
+        dataDecl m "test:Main/List" (V.singleton "'a") (V.fromList #[
+          ctorDecl m "Nil" V.empty,
+          ctorDecl m "Cons" (V.fromList #["'a", "ptr"])
+        ])
+      roles =
+        rolesDecl m (V.fromList #[("nil", "test:Main/List.Nil"), ("cons", "test:Main/List.Cons")])
+      native = nativeDecl m (V.singleton ("test:Main/Out.say", "Console.writeOutput"))
+      choose =
+        effectDecl m "test:Main/Choose" (V.fromList #[
+          manyOpDecl m "choose" (V.singleton "unit") "bool",
+          opDecl m "flip" (V.singleton "i64") "unit"
+        ])
+      ident =
+        defWith m "test:Main/id" (V.singleton ("a_5", "d_a_4")) (V.fromList #[
+          ("e_3", "Effect"),
+          ("f_9", "ManyEffect")
+        ]) (V.fromList #[
+          param m "d_a_4" "desc",
+          param m "x" "'a_5"
+        ]) (V.singleton (param m "k" "ptr")) (give m (var m "x") (cont m "k"))
+      pure =
+        defWith m "test:Main/all" V.empty (V.singleton ("e", "ManyEffect")) V.empty (V.singleton (param m "k" "ptr")) (give m (unit m) (cont m "k"))
   in file m "test:Main/all" "none" (V.fromList #[list, roles, native, choose, ident, pure])
 
 @test
@@ -88,33 +86,32 @@ everyDeclarationIsWrittenAsCutReadsIt u =
 -- nothing at all -- and no row, which says nothing.
 rows : () -> CutFile ! CutWriting
 rows u =
-  let
-    m = nowhere
-    k = V.singleton (param m "k" "ptr")
-    answer = give m (int m 1) (cont m "k")
-    both =
-      defWithRow m "test:Main/both" V.empty (V.fromList #[
-        ("e1", "Effect"),
-        ("e2", "ManyEffect")
-      ]) V.empty k (V.fromList #["test:Main/Ask", "test:Main/Choose"]) (V.fromList #[
-        "e1",
-        "e2"
-      ]) answer
-    vars =
-      defWithRow m "test:Main/vars" V.empty (V.singleton ("e", "Effect")) V.empty k V.empty (V.singleton "e") answer
-    apply =
-      methodWithRow m "apply" (V.singleton (param m "x" "i64")) (V.singleton (param m "j" "ptr")) (V.singleton "test:Main/Ask") V.empty (give m (var m "x") (cont m "j"))
-    other =
-      method m "other" V.empty (V.singleton (param m "j" "ptr")) (give m (int m 2) (cont m "j"))
-    pure =
-      defWithRow m "test:Main/pure" V.empty V.empty V.empty k V.empty V.empty (give m (cocaseOf m (V.fromList #[
-        apply,
-        other
-      ])) (cont m "k"))
-    -- A row names only declared effects.
-    ask = effectDecl m "test:Main/Ask" (V.singleton (opDecl m "ask" (V.singleton "unit") "i64"))
-    choose =
-      effectDecl m "test:Main/Choose" (V.singleton (manyOpDecl m "choose" (V.singleton "unit") "bool"))
+  let m = nowhere
+      k = V.singleton (param m "k" "ptr")
+      answer = give m (int m 1) (cont m "k")
+      both =
+        defWithRow m "test:Main/both" V.empty (V.fromList #[
+          ("e1", "Effect"),
+          ("e2", "ManyEffect")
+        ]) V.empty k (V.fromList #["test:Main/Ask", "test:Main/Choose"]) (V.fromList #[
+          "e1",
+          "e2"
+        ]) answer
+      vars =
+        defWithRow m "test:Main/vars" V.empty (V.singleton ("e", "Effect")) V.empty k V.empty (V.singleton "e") answer
+      apply =
+        methodWithRow m "apply" (V.singleton (param m "x" "i64")) (V.singleton (param m "j" "ptr")) (V.singleton "test:Main/Ask") V.empty (give m (var m "x") (cont m "j"))
+      other =
+        method m "other" V.empty (V.singleton (param m "j" "ptr")) (give m (int m 2) (cont m "j"))
+      pure =
+        defWithRow m "test:Main/pure" V.empty V.empty V.empty k V.empty V.empty (give m (cocaseOf m (V.fromList #[
+          apply,
+          other
+        ])) (cont m "k"))
+      -- A row names only declared effects.
+      ask = effectDecl m "test:Main/Ask" (V.singleton (opDecl m "ask" (V.singleton "unit") "i64"))
+      choose =
+        effectDecl m "test:Main/Choose" (V.singleton (manyOpDecl m "choose" (V.singleton "unit") "bool"))
   in file m "test:Main/pure" "none" (V.fromList #[ask, choose, both, vars, pure])
 
 @test
@@ -148,12 +145,11 @@ aRowIsWrittenAsCutReadsIt u =
 -- A local function's method, with what the source calls the function.
 titledLocal : () -> CutFile ! CutWriting
 titledLocal u =
-  let
-    m = nowhere
-    f =
-      cocaseOf m (V.singleton (titledMethod m "apply" "mainLocal1" (V.singleton (param m "x" "i64")) (V.singleton (param m "j" "ptr")) (give m (var m "x") (cont m "j"))))
-    main =
-      defDecl m "test:Main/main" V.empty (V.singleton (param m "k" "ptr")) (give m f (cont m "k"))
+  let m = nowhere
+      f =
+        cocaseOf m (V.singleton (titledMethod m "apply" "mainLocal1" (V.singleton (param m "x" "i64")) (V.singleton (param m "j" "ptr")) (give m (var m "x") (cont m "j"))))
+      main =
+        defDecl m "test:Main/main" V.empty (V.singleton (param m "k" "ptr")) (give m f (cont m "k"))
   in file m "test:Main/main" "none" (V.singleton main)
 
 @test
@@ -177,15 +173,14 @@ aTitledMethodIsWrittenAsCutReadsIt u =
 -- calls them -- as Cut's parser reads them.
 debugged : () -> CutFile ! CutWriting
 debugged u =
-  let
-    m = nowhere
-    src = "test:Main/\"src/Main.idl\""
-    source = sourceDecl m src "/home/t/src/Main.idl"
-    body =
-      at m src 15 20 (give m (var m "v3") (shownBinding m "y" "i64" "twice" "Int" (give m (var m "y") (cont m "k"))))
-    double =
-      titled "double" (defDecl m "test:Main/d1f" (V.singleton (shownParam m "v3" "i64" "x" "Int")) (V.singleton (param m "k" "ptr")) body)
-    answer = titled "answer" (valDecl m "test:Main/d2" "i64" (give m (int m 1) (halt m)))
+  let m = nowhere
+      src = "test:Main/\"src/Main.idl\""
+      source = sourceDecl m src "/home/t/src/Main.idl"
+      body =
+        at m src 15 20 (give m (var m "v3") (shownBinding m "y" "i64" "twice" "Int" (give m (var m "y") (cont m "k"))))
+      double =
+        titled "double" (defDecl m "test:Main/d1f" (V.singleton (shownParam m "v3" "i64" "x" "Int")) (V.singleton (param m "k" "ptr")) body)
+      answer = titled "answer" (valDecl m "test:Main/d2" "i64" (give m (int m 1) (halt m)))
   in file m "test:Main/d1f" "none" (V.fromList #[source, double, answer])
 
 @test
@@ -215,46 +210,45 @@ positionsAndNamesAreWrittenAsCutReadsThem u =
 
 theRest : () -> CutFile ! CutWriting
 theRest u =
-  let
-    m = nowhere
-    k = V.singleton (param m "k" "ptr")
-    twice = binding m "x" "i64" (give m (var m "x") (cont m "k"))
-    chosen =
-      shared twice m "j" (\(j : CutCons) ->
-        branch m "u" (bool m True) (give m (int m 1) j) (give m (int m 2) j))
-    main =
-      defDecl m "test:Main/main" V.empty k (shared (cont m "k") m "unused" (\(j : CutCons) ->
-        chosen))
-    ask =
-      clause m "test:Main/Ask.ask" (V.singleton (param m "x" "unit")) "r" "k2" (applied m (var m "r") (char m 955) (cont m "k2"))
-    arms =
-      V.fromList #[
-        arm m "test:Main/List.Cons" (V.fromList #[
-          param m "h" "i64",
-          param m "t" "ptr"
-        ]) (give m (float m 2.5) (cont m "kb")),
-        arm m "#tuple" V.empty (fail m "no"),
-        arm m "_" V.empty (invoke m "test:Main/f" (V.fromList #[
-          sym m "test:Main/g",
-          desc m "i64",
-          con m "test:Main/List.Nil" V.empty,
-          con m "test:Main/Some" (V.singleton (int m 3))
-        ]) (V.singleton (halt m)))
-      ]
-    asked = performed m "test:Main/Ask.ask" (V.singleton (unit m)) (caseOf m arms)
-    h =
-      defDecl m "test:Main/h" V.empty k (handled m (V.singleton ask) (param m "v" "i64") "kr" (give m (var m "v") (cont m "kr")) "kb" asked (cont m "k"))
-    fields =
-      recorded m (V.fromList #["a", "b"]) (V.fromList #[
-        tuple m (V.fromList #[int m 1, str m "q\"\\\n\t\r"]),
-        array m (V.singleton (bool m False))
-      ])
-    r = valDecl m "test:Main/r" "ptr" (selected m fields "a" (halt m))
-    o =
-      valDecl m "test:Main/o" "unit" (orElse m "f" (\(n : String) ->
-        gaveUp m n) (unsupported m "x"))
-    gen =
-      genericDecl m "test:Main/gen" (V.singleton "a") (V.singleton (param m "x" "'a")) k (give m (var m "x") (cont m "k"))
+  let m = nowhere
+      k = V.singleton (param m "k" "ptr")
+      twice = binding m "x" "i64" (give m (var m "x") (cont m "k"))
+      chosen =
+        shared twice m "j" (\(j : CutCons) ->
+          branch m "u" (bool m True) (give m (int m 1) j) (give m (int m 2) j))
+      main =
+        defDecl m "test:Main/main" V.empty k (shared (cont m "k") m "unused" (\(j : CutCons) ->
+          chosen))
+      ask =
+        clause m "test:Main/Ask.ask" (V.singleton (param m "x" "unit")) "r" "k2" (applied m (var m "r") (char m 955) (cont m "k2"))
+      arms =
+        V.fromList #[
+          arm m "test:Main/List.Cons" (V.fromList #[
+            param m "h" "i64",
+            param m "t" "ptr"
+          ]) (give m (float m 2.5) (cont m "kb")),
+          arm m "#tuple" V.empty (fail m "no"),
+          arm m "_" V.empty (invoke m "test:Main/f" (V.fromList #[
+            sym m "test:Main/g",
+            desc m "i64",
+            con m "test:Main/List.Nil" V.empty,
+            con m "test:Main/Some" (V.singleton (int m 3))
+          ]) (V.singleton (halt m)))
+        ]
+      asked = performed m "test:Main/Ask.ask" (V.singleton (unit m)) (caseOf m arms)
+      h =
+        defDecl m "test:Main/h" V.empty k (handled m (V.singleton ask) (param m "v" "i64") "kr" (give m (var m "v") (cont m "kr")) "kb" asked (cont m "k"))
+      fields =
+        recorded m (V.fromList #["a", "b"]) (V.fromList #[
+          tuple m (V.fromList #[int m 1, str m "q\"\\\n\t\r"]),
+          array m (V.singleton (bool m False))
+        ])
+      r = valDecl m "test:Main/r" "ptr" (selected m fields "a" (halt m))
+      o =
+        valDecl m "test:Main/o" "unit" (orElse m "f" (\(n : String) ->
+          gaveUp m n) (unsupported m "x"))
+      gen =
+        genericDecl m "test:Main/gen" (V.singleton "a") (V.singleton (param m "x" "'a")) k (give m (var m "x") (cont m "k"))
   in file m "test:Main/main" "none" (V.fromList #[main, h, r, o, gen])
 
 @test
@@ -305,7 +299,6 @@ theRestIsWrittenAsCutReadsIt u =
 @test
 oneDeclarationIsWrittenWithABlankLineAfter : () -> () ! Test
 oneDeclarationIsWrittenWithABlankLineAfter u =
-  let
-    p = written theRest
-    decls = cutFileDecls (cutArena p) (cutRoot p)
+  let p = written theRest
+      decls = cutFileDecls (cutArena p) (cutRoot p)
   in assertEq (textOf p (V.drop decls 4)) "def test:Main/gen <'a = da> (da: desc, x: 'a; k: ptr) =\n  <x | k>\n\n" "the last declaration"
