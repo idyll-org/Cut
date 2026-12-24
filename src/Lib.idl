@@ -214,7 +214,7 @@ consKindIn k =
 
 -- The program `body` writes, whose root -- a `file` -- is what it answers.
 @pub
-written : (body : (u : ()) -> CutFile ! {CutWriting | e}) -> CutProgram ! e
+written : (() -> CutFile ! {CutWriting | e}) -> CutProgram ! e
 written body = writtenCut body
 
 -- A program: the definition that runs, what becomes of its answer -- `none`
@@ -542,7 +542,7 @@ shared
    : CutCons
   -> Meta
   -> String
-  -> (build : (c : CutCons) -> CutStmt ! {CutWriting | e})
+  -> (CutCons -> CutStmt ! {CutWriting | e})
   -> CutStmt ! {CutWriting | e}
 shared k m name build =
   let
@@ -593,7 +593,7 @@ gaveUp m name =
 orElse
    : Meta
   -> String
-  -> (first : (name : String) -> CutStmt ! {CutWriting | e})
+  -> (String -> CutStmt ! {CutWriting | e})
   -> CutStmt
   -> CutStmt ! {CutWriting | e}
 orElse m name first next =
@@ -726,7 +726,7 @@ declLine : CutArena -> CutDecl -> () ! State (Buf String)
 declLine a d = let _ = decl a d in emit "\n"
 
 -- What `body` puts, joined.
-writtenOut : (body : (u : ()) -> () ! State (Buf String)) -> String
+writtenOut : (() -> () ! State (Buf String)) -> String
 writtenOut body =
   case State.runState B.buffer body of (_, out) -> joined (B.freeze out) 0 (arrayLen (B.freeze out))
 
@@ -753,7 +753,7 @@ emit s = State.modify (\(b : Buf String) -> B.push b s)
 between
    : {a : Type}
   -> String
-  -> (each : (x : a) -> () ! State (Buf String))
+  -> (a -> () ! State (Buf String))
   -> Vector a
   -> () ! State (Buf String)
 between sep each xs =
@@ -762,7 +762,7 @@ between sep each xs =
 betweenStep
    : {a : Type}
   -> String
-  -> (each : (x : a) -> () ! State (Buf String))
+  -> (a -> () ! State (Buf String))
   -> Bool
   -> a
   -> Bool ! State (Buf String)
