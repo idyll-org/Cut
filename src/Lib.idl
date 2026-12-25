@@ -532,7 +532,7 @@ titledMethod m name title params conts body =
 
 -- `d`, a `val` or a `def`, said to be what the source calls `title`:
 -- `def symbol @"title" ...`, what a debugger's stack shows it as. Anything
--- else is as it was.
+-- else is as it was. It is `d` itself that is said to be, not a copy of it.
 @pub
 titled : String -> CutDecl -> CutDecl ! CutWriting
 titled title d =
