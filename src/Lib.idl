@@ -694,7 +694,7 @@ body : CutProgram -> String
 body p =
   let a = cutArena p
   in writtenOut (\(u : ()) ->
-    between "\n" (\(d : CutDecl) -> decl a d) (cutFileDecls a (cutRoot p)))
+    p |> cutRoot |> cutFileDecls a |> between "\n" (\(d : CutDecl) -> decl a d))
 
 -- Some of its declarations as text: each followed by a blank line.
 @pub
@@ -968,7 +968,7 @@ armOut a depth x =
 
 -- A string as Cut writes one.
 quoted : String -> String
-quoted s = "\"" ++ joinAll (V.map quoteChar (V.fromList (S.chars s))) ++ "\""
+quoted s = "\"" ++ (s |> S.chars |> V.fromList |> V.map quoteChar |> joinAll) ++ "\""
 
 quoteChar : Char -> String
 quoteChar c =
