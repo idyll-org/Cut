@@ -1,6 +1,5 @@
--- A program written is read back as written: its views and readers. (A
--- module of its own: it matches with `lang!`'s pattern macros, which
--- `idyll fmt` does not read yet, and `src/Tests.idl` is kept formatted.)
+-- A program written is read back as written: its views and readers, matched
+-- with `lang!`'s pattern macros.
 
 use Std.Test (assertEq)
 use Std.Collections.Vector as V
