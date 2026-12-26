@@ -45,8 +45,8 @@ Cut = { git = "https://github.com/idyll-org/Cut", branch = "main" }
 A program is written in the effect `CutWriting`, which `written` runs: it
 answers the program whose root — a `file` — the body answers. (Lingua's
 `writingCut` runs a body that answers something else beside the tables.)
-The builders take where in the source each piece came from (`nowhere` where
-it came from nowhere) and write a node, answering its row. `text` writes a
+The builders take where in the source each piece came from (a `Lingua.Span`'s
+`Span`, or `nowhere` where it came from nowhere) and write a node, answering its row. `text` writes a
 whole program; `textOf` writes some of its declarations, for a compiler that
 writes a unit at a time. The text format is versioned by its first line,
 `cut 0`, and may change with Idyll until 1.0.
