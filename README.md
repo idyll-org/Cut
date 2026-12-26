@@ -2,7 +2,7 @@
 
 Cut is the intermediate representation every front end hands Idyll's back end: a sequent calculus, typed only by how values are represented, which Idyll's runtimes lower to AxCut and run — on [Glade](https://github.com/idyll-org/Glade), the bytecode VM (`glade run`), or compiled natively through [Silo](https://github.com/idyll-org/Silo) (`silo run`). Its definition is `docs/CUT.md` in [Glade](https://github.com/idyll-org/Glade).
 
-This package is Cut as a [Lingua](https://github.com/idyll-org/Lingua) language. It holds what a front end written in Idyll builds a program with, and the text the runtimes read. It knows no front end: Idyll's compilers, the Rust one and the bootstrap compiler in `boot/`, each lower their core to it.
+This package is Cut as a [Lingua](https://github.com/idyll-org/Lingua) language. It holds what a front end written in Idyll builds a program with, and the text the runtimes read. It knows no front end: Idyll's compilers, the Rust one and the bootstrap compiler in `IdyllBoot/`, each lower their core to it.
 
 ```idris
 use Std.Collections.Vector as V
@@ -10,9 +10,8 @@ use Cut.*
 
 helloRoot : () -> CutFile ! CutWriting
 helloRoot u =
-  let
-    body = give nowhere (str nowhere "hi") (cont nowhere "k")
-    main = defDecl nowhere "app:Main/main" V.empty (V.singleton (param nowhere "k" "ptr")) body
+  let body = give nowhere (str nowhere "hi") (cont nowhere "k")
+      main = defDecl nowhere "app:Main/main" V.empty (V.singleton (param nowhere "k" "ptr")) body
   in file nowhere "app:Main/main" "str" (V.singleton main)
 
 hello : () -> String
@@ -54,15 +53,17 @@ writes a unit at a time. The text format is versioned by its first line,
 
 A program is read as Lingua reads any table language: `cutArena` and
 `cutRoot`, a node's fields (`cutFileDecls a root`, `cutOpParams a op`), its
-production (`kindCutStmt a s`), and a view to match on with the language's
-pattern macros:
+production (`kindCutStmt a s`), and a view to match on:
 
 ```idris
 case viewCutStmt a s of
-  cutStmtCut!{p, k} -> ...
-  cutStmtPrim!{op, args, ks} -> ...
+  CutStmtView.Cut p k -> ...
+  CutStmtView.Prim op args ks -> ...
   _ -> ...
 ```
+
+(Inside this package the language's pattern macros do the same,
+`cutStmtCut!{p, k} -> ...`; a pattern macro cannot be used from another one.)
 
 ## A program to debug
 

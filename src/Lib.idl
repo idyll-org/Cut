@@ -1,7 +1,7 @@
 -- Cut: the upper IR every front end hands Idyll's back end (`docs/CUT.md`
 -- in Glade), as a Lingua language, with what a front end builds a program
 -- of it with and the text Glade and Silo read. Nothing here knows any front
--- end: Idyll's compilers, the Rust one and boot/, each lower to it.
+-- end: Idyll's compilers, the Rust one and IdyllBoot/, each lower to it.
 --
 -- Cut is a sequent calculus: a producer makes a value, a consumer receives
 -- one, and a statement is one meeting the other. A program of it is a tree,
