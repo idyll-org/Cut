@@ -6,53 +6,53 @@ version = 1
 [[package]]
 name = "Anstyle"
 source = "git+https://github.com/idyll-org/Bloom?branch=main"
-rev = "4961a05c800bf18e3f62b06e7af05737c29f3ca1"
-tree = "e940eb68a83986a59609241751ba1c3f00051e0b"
+rev = "277dbee3c55b4f3a266d2492862e3fb157b6cca7"
+tree = "ef3f7797520010e264b105f74c15182188255e1f"
 
 [[package]]
 name = "Doodle"
 source = "git+https://github.com/idyll-org/Doodle?branch=main"
-rev = "79dd286465fc3b20b7d4a4cf805db139210a3f01"
-tree = "c5bbfd6dded65c5cfc81d04092f0b4262cfb68c9"
+rev = "75e046a2cc20fedea8212c0d02a9d9b430cbfda0"
+tree = "2056a63cfd8cc980ab0124835f238eeea52db36d"
 
 [[package]]
 name = "Fuzzy"
 source = "git+https://github.com/idyll-org/Fuzzy?branch=main"
-rev = "69b05906dc8c504a7af51c63f02eedff95ea5119"
-tree = "1b9fd38d12b5a454b7f306a1045e059ba3d05be2"
+rev = "968395b28a46f5205814993b07f53d0a41f30e41"
+tree = "cdb6780c45349cdcb9aa12238122a477d68b208d"
 
 [[package]]
 name = "LineEditor"
 source = "git+https://github.com/idyll-org/LineEditor?branch=main"
-rev = "99ca68f208f704d5f1d06d3aa35aeff48edf04c6"
-tree = "50560d881e2cfc241d620574d91a0b8edb78c5ed"
+rev = "91b2d8df6f12d3e1cbe4d7c9358f8054c554f3bd"
+tree = "eb14470e9572f11f0bffc681df375954664eecdd"
 
 [[package]]
 name = "Lingua"
 source = "git+https://github.com/idyll-org/Lingua?branch=main"
-rev = "00ce255ea53c115a5a67762c37381d55d58cc1e7"
-tree = "61e87318cb12c162cf2924f4663e9f199a5655f1"
+rev = "73bb9ec1c7beee59c1de705287f4469bf8d1dce1"
+tree = "b78d8cdd055e6ef8f638821648d04f03d92d0b02"
 
 [[package]]
 name = "Nettle"
 source = "git+https://github.com/idyll-org/Nettle?branch=main"
-rev = "806287bcbacd2eb312a62b39d3af9144b0237418"
-tree = "2de267e3d63a7f187604f55c7bc16730e4173862"
+rev = "9bb34000a72175ced5e1ba32749a788fe7bb49dd"
+tree = "3e566e9691d6ae5d41eaa787656f24b550638a3a"
 
 [[package]]
 name = "Pretty"
 source = "git+https://github.com/idyll-org/Pretty?branch=main"
-rev = "f5c92cdb6e0ea9e64ff66bf6a5616c17467ccc79"
-tree = "e6ec5a4f761d84130b6a0f1a65e5b6abe1b10b58"
+rev = "76e06228c997107f2368f3ec84bdeb21eb7a4d34"
+tree = "d3a4f5186ec664627fe0105bbd853c7a5bc83887"
 
 [[package]]
 name = "Scythe"
 source = "git+https://github.com/idyll-org/Scythe?branch=main"
-rev = "fd6a60f16d1da7c41dc47d8d478a78c6cbf11970"
-tree = "2d0995786fc7cbe7e13423334b51d76b382b1726"
+rev = "37b84502c1627195c0f2692e0302cf3558857109"
+tree = "aa1f2678ba38f8351dc5467c7862d17be4fb6d59"
 
 [[package]]
 name = "UnicodeWidth"
 source = "git+https://github.com/idyll-org/UnicodeWidth?branch=main"
-rev = "fa8f2d4e32e84b8a677eb5fc1d2e5a5bc118fa92"
-tree = "9d46dfb66c2f6228d868a4894d367bcb676f18f4"
+rev = "9af7c2cdd6ff5f13c53950b3876645eb4a297751"
+tree = "f5002596598a22279690de9a91cb9285fb17d2e2"
