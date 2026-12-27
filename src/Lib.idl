@@ -669,10 +669,10 @@ paramText a p =
 
 -- ` @"shown" "ty"`, what the source calls a binder, where it was said.
 shownText : String -> String -> String
-shownText shown ty =
-  if S.isEmpty shown
-    then ""
-    else if S.isEmpty ty then " @${quoted shown}" else " @${quoted shown} ${quoted ty}"
+shownText shown ty
+  | S.isEmpty shown = ""
+  | S.isEmpty ty = " @${quoted shown}"
+  | otherwise = " @${quoted shown} ${quoted ty}"
 
 -- ` @"title"`, what the source calls a declaration, where it was said.
 titleText : String -> String
@@ -685,14 +685,11 @@ params a ps ks =
 -- ` ! {E, .. | e, ..}`, where a row was given: as Cut's printer writes
 -- one, `{| e}` when it names no effects.
 row : Bool -> Vector String -> Vector String -> String
-row known effects vars =
-  if not known
-    then ""
-    else if V.isEmpty vars
-      then " ! {${joinWith ", " effects}}"
-      else if V.isEmpty effects
-        then " ! {| ${joinWith ", " vars}}"
-        else " ! {${joinWith ", " effects} | ${joinWith ", " vars}}"
+row known effects vars
+  | not known = ""
+  | V.isEmpty vars = " ! {${joinWith ", " effects}}"
+  | V.isEmpty effects = " ! {| ${joinWith ", " vars}}"
+  | otherwise = " ! {${joinWith ", " effects} | ${joinWith ", " vars}}"
 
 -- A new line, set in as far as `depth` says -- to a point: the text is for
 -- a reader that does not count its spaces, and a program nests far deeper
@@ -832,14 +829,13 @@ quoted : String -> String
 quoted s = "\"" ++ (s |> S.chars |> L.map quoteChar |> S.concatAll) ++ "\""
 
 quoteChar : Char -> String
-quoteChar c =
-  if c == '"'
-    then "\\\""
-    else if c == '\\'
-      then "\\\\"
-      else if c == '\n'
-        then "\\n"
-        else if c == '\t' then "\\t" else if c == '\r' then "\\r" else C.toString c
+quoteChar c
+  | c == '"' = "\\\""
+  | c == '\\' = "\\\\"
+  | c == '\n' = "\\n"
+  | c == '\t' = "\\t"
+  | c == '\r' = "\\r"
+  | otherwise = C.toString c
 
 @terminating
 hex : Int -> String
