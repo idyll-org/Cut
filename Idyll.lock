@@ -30,8 +30,8 @@ tree = "8872b1b0805393fbffe1760b178646b38e93c780"
 [[package]]
 name = "Lingua"
 source = "git+https://github.com/idyll-org/Lingua?branch=main"
-rev = "30327b8e679e89822a8738e4f0670872a0e4353e"
-tree = "9a8a8bf8142ac958889bb1fbefc3137d0805e570"
+rev = "2c5dd7dd8eae90b290439d40eb9ffa8e4f388b80"
+tree = "c242017263697cce03a4e1bb9a057973d5102f8c"
 
 [[package]]
 name = "Nettle"
