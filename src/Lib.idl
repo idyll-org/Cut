@@ -839,7 +839,7 @@ quoteChar c
 
 @terminating
 hex : Int -> String
-hex n = if n < 16 then stringSlice "0123456789abcdef" n (n + 1) else hex (n / 16) ++ hex (n % 16)
+hex n = if n < 16 then S.slice "0123456789abcdef" n (n + 1) else hex (n / 16) ++ hex (n % 16)
 
 -- Definitions that make an `i64` its digits, in `package`: what `answer str`
 -- needs of a whole number, since a runtime turns nothing into text but text.
@@ -856,6 +856,6 @@ showInt package =
     "  prim lt(n, 10; μ̃ u: unit. prim div(n, 10; μ̃ q: i64. ${package}\"#showNat\"(q; μ̃ hi: str. prim mod(n, 10; μ̃ r: i64. ${package}\"#digit\"(r; μ̃ d: str. prim concatStrings([hi, d]; k))))), μ̃ u: unit. ${package}\"#digit\"(n; k))",
     "",
     "def ${package}\"#digit\" (d: i64; k: ptr) =",
-    "  prim add(d, 1; μ̃ e: i64. prim stringSlice(\"0123456789\", d, e; k))",
+    "  prim add(d, 1; μ̃ e: i64. prim S.slice(\"0123456789\", d, e; k))",
     ""
   ])
