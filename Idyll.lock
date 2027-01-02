@@ -30,8 +30,8 @@ tree = "8872b1b0805393fbffe1760b178646b38e93c780"
 [[package]]
 name = "Lingua"
 source = "git+https://github.com/idyll-org/Lingua?branch=main"
-rev = "2c5dd7dd8eae90b290439d40eb9ffa8e4f388b80"
-tree = "c242017263697cce03a4e1bb9a057973d5102f8c"
+rev = "28601c33fc736e2cc20eec6d93f2a840a6e4dec5"
+tree = "7ffd924ab3000938571677be19cb23e41827a36b"
 
 [[package]]
 name = "Nettle"
@@ -48,8 +48,8 @@ tree = "aa16434781f4abb40465fa030e308814280b73c7"
 [[package]]
 name = "Scythe"
 source = "git+https://github.com/idyll-org/Scythe?branch=main"
-rev = "d9ea5ae24ec4c0656eb598315f45cd37eaec06bb"
-tree = "fd0b8e081f2cad86c322d261a95df486d26e7fcc"
+rev = "b8d7fb6def2f76592417fe309b700d8ca0b448d7"
+tree = "1fcc2e04ca7b3ffe88da73a9e3695b18e8530806"
 
 [[package]]
 name = "UnicodeWidth"
