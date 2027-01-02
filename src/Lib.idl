@@ -582,7 +582,7 @@ declLine a d = let _ = decl a d in emit "\n"
 
 -- What `body` puts, joined: the pieces are kept last first.
 writtenOut : (() -> () ! State (List String)) -> String
-writtenOut body = case State.runState Nil body of (_, out) -> out |> L.reverse |> S.concatAll
+writtenOut body = case State.run Nil body of (_, out) -> out |> L.reverse |> S.concatAll
 
 joinWith : String -> Vector String -> String
 joinWith sep xs = S.join sep (V.toList xs)
@@ -839,7 +839,7 @@ quoteChar c
 
 @terminating
 hex : Int -> String
-hex n = if n < 16 then stringSlice "0123456789abcdef" n (n + 1) else hex (n / 16) ++ hex (n % 16)
+hex n = if n < 16 then S.slice "0123456789abcdef" n (n + 1) else hex (n / 16) ++ hex (n % 16)
 
 -- Definitions that make an `i64` its digits, in `package`: what `answer str`
 -- needs of a whole number, since a runtime turns nothing into text but text.
