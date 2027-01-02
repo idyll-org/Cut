@@ -582,7 +582,7 @@ declLine a d = let _ = decl a d in emit "\n"
 
 -- What `body` puts, joined: the pieces are kept last first.
 writtenOut : (() -> () ! State (List String)) -> String
-writtenOut body = case State.runState Nil body of (_, out) -> out |> L.reverse |> S.concatAll
+writtenOut body = case State.run Nil body of (_, out) -> out |> L.reverse |> S.concatAll
 
 joinWith : String -> Vector String -> String
 joinWith sep xs = S.join sep (V.toList xs)
